@@ -1,0 +1,43 @@
+name: Build Aygo OBD2 APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Przygotuj projekt i uprawnienia Android
+        run: |
+          cp lib/main.dart /tmp/main.dart
+          flutter create --platforms=android --org=pl.aygo --project-name=aygo_shift .
+          mv /tmp/main.dart lib/main.dart
+          flutter pub add flutter_bluetooth_classic_serial wakelock_plus permission_handler
+          python3 -c '
+          p = "android/app/src/main/AndroidManifest.xml"
+          t = open(p).read()
+          perms = (
+            "<uses-permission android:name=\"android.permission.BLUETOOTH\" android:maxSdkVersion=\"30\" />\n"
+            "<uses-permission android:name=\"android.permission.BLUETOOTH_ADMIN\" android:maxSdkVersion=\"30\" />\n"
+            "<uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\" android:maxSdkVersion=\"30\" />\n"
+            "<uses-permission android:name=\"android.permission.BLUETOOTH_CONNECT\" />\n"
+            "<uses-permission android:name=\"android.permission.BLUETOOTH_SCAN\" android:usesPermissionFlags=\"neverForLocation\" />\n"
+          )
+          open(p, "w").write(t.replace("<application", perms + "<application", 1))
+          '
+      - name: Zbuduj APK
+        run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aygo-shift-light-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
